@@ -10,9 +10,9 @@
     ]
   },
   "require": {
-    "graylog2/gelf-php": "~2.0",
-    "monolog/monolog": "~3.5",
-    "php": ">=8.2",
+    "graylog2/gelf-php": "@stable",
+    "monolog/monolog": "@stable",
+    "php": ">=8.3",
     "ext-mbstring": "*"
   }
 }
