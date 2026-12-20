@@ -4,7 +4,7 @@ use Gelf\Transport\TcpTransport;
 use Monolog\Level;
 use Monolog\Logger;
 
-class GrayLoggerConfig
+class GrayLoggerConfig implements LoggerConfig
 {
 	// -----------------------------------------------------------------------------------------------------------------
 	protected $errorCodePrefix;

@@ -3,30 +3,34 @@ namespace braga\graylogger;
 use Gelf\Publisher;
 use Gelf\Transport\TcpTransport;
 use Monolog\Handler\FingersCrossed\ErrorLevelActivationStrategy;
-use Monolog\Level;
-use Monolog\Logger;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\GelfHandler;
 use Monolog\Handler\StreamHandler;
+use Monolog\Handler\HandlerInterface;
 class Factory
 {
 	// -----------------------------------------------------------------------------------------------------------------
 	public static string $errorCodePrefix = "BG";
-	private static ?int $gelfPort = null;
-	private static ?string $gelfHost = null;
-	private static Level $logLevel = Level::Notice;
-	private static ?string $fileLogPath;
+	private static ?LoggerConfig $config = null;
 	public static ?string $userNameContex;
 	public static ?string $uniqUserId;
 	public static ?string $sessionId;
 	// -----------------------------------------------------------------------------------------------------------------
-	public static function setStartupConfig(GrayLoggerConfig $config)
+	public static function setStartupConfig(LoggerConfig $config)
 	{
+		if($config instanceof OpenTelemetryConfig)
+		{
+			self::$config = $config;
+		}
+		elseif($config instanceof GrayLoggerConfig)
+		{
+			self::$config = $config;
+		}
+		else
+		{
+			throw new \InvalidArgumentException('Unsupported logger configuration: ' . get_class($config));
+		}
 		self::$errorCodePrefix = $config->getErrorCodePrefix();
-		self::$gelfHost = $config->getGelfHost();
-		self::$gelfPort = $config->getGelfPort();
-		self::$logLevel = $config->getLogLevel();
-		self::$fileLogPath = $config->getFileLogPath();
 	}
 	// -----------------------------------------------------------------------------------------------------------------
 	public static function setUserNameContext($userName, $uniqUserId = null, $sessionId = null)
@@ -55,27 +59,35 @@ class Factory
 	// -----------------------------------------------------------------------------------------------------------------
 	public static function getInstance($name): LoggerService
 	{
+		$config = self::$config;
+		if($config === null)
+		{
+			throw new \LogicException('Logger startup configuration is required.');
+		}
 		if(!array_key_exists($name, self::$instances))
 		{
 			$logHandlers = array();
-			$activationStrategy = new ErrorLevelActivationStrategy(self::$logLevel);
-			if(!empty(self::$gelfHost))
+			$activationStrategy = new ErrorLevelActivationStrategy($config->getLogLevel());
+			if($config instanceof OpenTelemetryConfig)
 			{
-				if(empty(self::$gelfPort))
-				{
-					$tcpTransport = new TcpTransport(self::$gelfHost);
-				}
-				else
-				{
-					$tcpTransport = new TcpTransport(self::$gelfHost, self::$gelfPort);
-				}
-				$publisher = new Publisher($tcpTransport);
-				$handler = new GelfHandler($publisher);
+				$handler = self::createOpenTelemetryHandler($config);
+			}
+			elseif($config instanceof GrayLoggerConfig)
+			{
+				$handler = self::createGraylogHandler($config);
+			}
+			else
+			{
+				throw new \InvalidArgumentException('Unsupported logger configuration: ' . get_class($config));
+			}
+			if($handler !== null)
+			{
 				$logHandlers[] = new FingersCrossedHandler($handler, $activationStrategy);
 			}
-			if(!empty(self::$fileLogPath))
+			$fileLogPath = $config->getFileLogPath();
+			if(!empty($fileLogPath))
 			{
-				$handler = new StreamHandler(sprintf(self::$fileLogPath, mb_strtolower($name), date("Y-m-d")));
+				$handler = new StreamHandler(sprintf($fileLogPath, mb_strtolower($name), date("Y-m-d")));
 				$logHandlers[] = new FingersCrossedHandler($handler, $activationStrategy);
 			}
 
@@ -83,6 +95,23 @@ class Factory
 			self::$instances[$name] = $logger;
 		}
 		return self::$instances[$name];
+	}
+	// -----------------------------------------------------------------------------------------------------------------
+	private static function createOpenTelemetryHandler(OpenTelemetryConfig $config): HandlerInterface
+	{
+		return OpenTelemetryHandlerFactory::create($config);
+	}
+	// -----------------------------------------------------------------------------------------------------------------
+	private static function createGraylogHandler(GrayLoggerConfig $config): ?HandlerInterface
+	{
+		$host = $config->getGelfHost();
+		if(empty($host))
+		{
+			return null;
+		}
+		$port = $config->getGelfPort();
+		$transport = empty($port) ? new TcpTransport($host) : new TcpTransport($host, $port);
+		return new GelfHandler(new Publisher($transport));
 	}
 	// -----------------------------------------------------------------------------------------------------------------
 }

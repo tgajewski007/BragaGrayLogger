@@ -12,6 +12,10 @@
   "require": {
     "graylog2/gelf-php": "@stable",
     "monolog/monolog": "@stable",
+    "open-telemetry/opentelemetry-logger-monolog": "@stable",
+    "open-telemetry/exporter-otlp": "@stable",
+    "open-telemetry/sdk": "@stable",
+    "guzzlehttp/guzzle": "@stable",
     "php": ">=8.3",
     "ext-mbstring": "*"
   }
